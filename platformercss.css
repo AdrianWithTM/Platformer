@@ -113,7 +113,6 @@ html, body {
     opacity: 0;
 }
 
-/* Dash visual effects (white) */
 #player.dashing {
     box-shadow: 0 0 14px 4px rgba(255, 255, 255, 0.9);
 }
@@ -225,4 +224,37 @@ html, body {
 @keyframes ringExpand {
     from { opacity: 0.8; transform: scale(0.4); }
     to   { opacity: 0;   transform: scale(1.8); }
+}
+
+/* Platform types */
+.platform.crumble {
+    background-color: #6b4a2b;
+    border-top-color: #a9794a;
+}
+
+.platform.crumble.crumbling {
+    background-color: #9c3d1a;
+    border-top-color: #ff8a4a;
+    opacity: 0.85;
+}
+
+.platform.moving {
+    background-color: #2b3f6b;
+    border-top-color: #6fa0ff;
+}
+
+.platform.bounce {
+    background-color: #1f6b3a;
+    border-top: 6px solid #5bff9a;
+}
+
+.crystal {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    background: #7df9ff;
+    transform: rotate(45deg);
+    box-shadow: 0 0 12px 3px rgba(125, 249, 255, 0.8);
+    z-index: 1;
+    pointer-events: none;
 }
