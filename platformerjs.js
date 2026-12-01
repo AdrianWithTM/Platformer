@@ -1,5 +1,5 @@
-// ================= ELEMENTS =================
 const playerElement = document.getElementById('player');
+const playerImage = document.getElementById('playerpng');
 const worldElement = document.getElementById('world');
 const groundElement = document.getElementById('ground');
 const lavaElement = document.getElementById('lava');
@@ -8,40 +8,32 @@ const gameOverScreen = document.getElementById('gameOver');
 const finalScoreText = document.getElementById('finalScore');
 const countdownElement = document.getElementById('countdown');
 
-// ================= SETTINGS =================
-// Player (must match the CSS)
 const playerWidth = 50;
 const playerHeight = 50;
 const groundHeight = 100;
 const platformHeight = 20;
 
-// Movement
 const moveSpeed = 5;
 const gravity = 0.6;
 const jumpPower = -14;
 
-// Dash (Shift)
-const dashSpeed = 18;      // pixels per frame
-const dashFrames = 10;     // how many frames a dash lasts
-const dashCooldown = 3000; // milliseconds
+const dashSpeed = 18;
+const dashFrames = 10;
+const dashCooldown = 3000;
 
-// Double jump (press W in the air)
-const doubleJumpCooldown = 4000; // milliseconds
+const doubleJumpCooldown = 4000;
 
-// Lava
 const lavaStartSpeed = 1.2;
-const lavaSpeedGain = 0.0004;   // speed added every frame
+const lavaSpeedGain = 0.0004;
 const lavaMaxSpeed = 2.4;
-const lavaStartDistance = 200;  // how far below the ground the lava starts
-const maxLavaDistance = 470;    // lava is never further below the player than this
-const stallFrameLimit = 90;     // frames without landing higher before the lava speeds up
+const lavaStartDistance = 200;
+const maxLavaDistance = 470;
+const stallFrameLimit = 90;
 const stallSpeedMultiplier = 1.5;
 
-// Platforms
 const bouncePower = -20;
-const crumbleDelay = 30;        // frames before a crumble platform falls
+const crumbleDelay = 30;
 
-// ================= STATE =================
 const groundTop = window.innerHeight - groundHeight;
 groundElement.style.top = groundTop + 'px';
 
@@ -58,6 +50,26 @@ let sectionsBuilt, sectionsSinceDash, sectionsSinceDoubleJump, sectionsSinceChal
 
 const pressedKeys = {};
 
+const sprites = {
+  idleRight: 'RightIdle.png',
+  idleLeft: 'LeftIdle.png',
+  jumpRight: 'RightJump.png',
+  jumpLeft: 'LeftJump.png',
+  walkRight1: 'RightWalk1.png',
+  walkRight2: 'RightWalk2.png',
+  walkLeft1: 'LeftWalk1.png',
+  walkLeft2: 'LeftWalk2.png'
+};
+
+const framesPerWalkImage = 8;
+
+let currentSprite = '';
+
+for (const name in sprites) {
+  const preloadImage = new Image();
+  preloadImage.src = sprites[name];
+}
+
 function createAbility(elementId, cooldown) {
   const icon = document.getElementById(elementId);
   return {
@@ -72,10 +84,9 @@ function createAbility(elementId, cooldown) {
 const dashAbility = createAbility('dashAbility', dashCooldown);
 const doubleJumpAbility = createAbility('doubleJumpAbility', doubleJumpCooldown);
 
-// ================= INPUT =================
 window.addEventListener('keydown', (event) => {
   pressedKeys[event.code] = true;
-  if (event.repeat) return; // holding a key does not count as a new press
+  if (event.repeat) return;
 
   if (event.code === 'KeyR' && isDead) resetGame();
   if (isCountingDown || isDead) return;
@@ -88,7 +99,6 @@ window.addEventListener('keyup', (event) => {
   pressedKeys[event.code] = false;
 });
 
-// ================= HELPERS =================
 function randomBetween(min, max) {
   return min + Math.random() * (max - min);
 }
@@ -97,13 +107,11 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(value, max));
 }
 
-// 0 at the ground, 1 at 150 m and above
 function difficulty() {
   const metersClimbed = (groundTop - highestPlatformY) / 10;
   return clamp(metersClimbed / 150, 0, 1);
 }
 
-// ================= START / RESTART =================
 function resetGame() {
   for (const platform of platforms || []) {
     if (platform.element) platform.element.remove();
@@ -135,7 +143,6 @@ function resetGame() {
   highestLandingY = groundTop;
   bestHeight = 0;
 
-  // The ground is a very wide platform with no element
   platforms = [{ x: -100000, y: groundTop, width: 200000, type: 'normal', isSolid: true, element: null }];
   crystals = [];
   platformUnderPlayer = null;
@@ -182,7 +189,6 @@ function gameOver() {
   gameOverScreen.classList.add('show');
 }
 
-// ================= LEVEL BUILDING =================
 function addPlatform(centerX, y, width, type) {
   type = type || 'normal';
   width = Math.min(width, window.innerWidth);
@@ -199,7 +205,7 @@ function addPlatform(centerX, y, width, type) {
     type: type,
     element: element,
     isSolid: true,
-    crumbleTimer: null, // starts counting down when stepped on
+    crumbleTimer: null,
     fallSpeed: 0
   };
 
@@ -223,7 +229,7 @@ function addCrystal(centerX, y) {
   element.style.top = y + 'px';
   worldElement.appendChild(element);
 
-  crystals.push({ x: centerX - 11, y: y, width: 22, height: 22, element: element });
+  crystals.push({ x: centerX - 11, y: y, width: 30, height: 30, element: element });
 }
 
 function maybeAddCrystal(chance) {
@@ -241,7 +247,6 @@ function pickPlatformType() {
   return 'normal';
 }
 
-// A few normal platforms. They get narrower and further apart as you climb.
 function makeEasySection(platformCount) {
   for (let i = 0; i < platformCount; i++) {
     const level = difficulty();
@@ -256,7 +261,6 @@ function makeEasySection(platformCount) {
   maybeAddCrystal(0.08);
 }
 
-// Two wide platforms to catch your breath
 function makeRestSection() {
   for (let i = 0; i < 2; i++) {
     highestPlatformY -= randomBetween(70, 85);
@@ -265,12 +269,11 @@ function makeRestSection() {
   maybeAddCrystal(0.35);
 }
 
-// Wide sideways gap (315-350px). A normal jump only reaches about 275px.
 function makeDashSection() {
   const platformWidth = 120;
   const gap = randomBetween(315, 350);
   const spaceLeftOver = window.innerWidth - platformWidth * 2 - gap;
-  if (spaceLeftOver < 0) return false; // screen is too narrow
+  if (spaceLeftOver < 0) return false;
 
   const goRight = lastPlatformCenterX < window.innerWidth / 2;
   const wantedX = lastPlatformCenterX - platformWidth / 2;
@@ -299,7 +302,6 @@ function makeDashSection() {
   return true;
 }
 
-// Tall step (220-250px). A normal jump only reaches about 170px.
 function makeDoubleJumpSection() {
   highestPlatformY -= randomBetween(70, 90);
   addPlatform(lastPlatformCenterX + randomBetween(-80, 80), highestPlatformY, 130);
@@ -311,7 +313,6 @@ function makeDoubleJumpSection() {
   return true;
 }
 
-// A bounce pad that launches you up to a high platform
 function makeBounceSection() {
   highestPlatformY -= randomBetween(70, 90);
   addPlatform(lastPlatformCenterX + randomBetween(-80, 80), highestPlatformY, 90, 'bounce');
@@ -329,7 +330,6 @@ function makeNextSection() {
   sectionsSinceDoubleJump++;
   sectionsSinceChallenge++;
 
-  // Challenge sections: never right after each other, so cooldowns can recover
   const challengeAllowed = sectionsBuilt > 2 && sectionsSinceChallenge >= 3;
   if (challengeAllowed && Math.random() < 0.6 + 0.3 * difficulty()) {
     const choices = ['bounce'];
@@ -358,14 +358,12 @@ function makeNextSection() {
   }
 }
 
-// Keep building until there is a full screen of platforms above the camera
 function buildLevelAhead() {
   while (highestPlatformY > cameraY - window.innerHeight) {
     makeNextSection();
   }
 }
 
-// Delete things that are far below the screen
 function removeOldObjects() {
   const deleteBelow = cameraY + window.innerHeight + 100;
 
@@ -385,14 +383,13 @@ function removeOldObjects() {
   }
 }
 
-// ================= PLATFORM BEHAVIOUR =================
 function updatePlatforms() {
   for (const platform of platforms) {
     if (platform.type === 'moving') {
       const newX = platform.startX + Math.sin(frameCount * platform.moveSpeed + platform.moveOffset) * platform.moveRange;
       const movedBy = newX - platform.x;
 
-      if (platform === platformUnderPlayer) playerX += movedBy; // carry the player
+      if (platform === platformUnderPlayer) playerX += movedBy;
       platform.x = newX;
       platform.element.style.transform = 'translate(' + platform.x + 'px, ' + platform.y + 'px)';
     }
@@ -413,7 +410,6 @@ function updatePlatforms() {
 function landOnPlatform(platform) {
   playerY = platform.y - playerHeight;
 
-  // Landing higher than ever before counts as progress (stops the lava stall boost)
   if (platform.y < highestLandingY - 1) {
     highestLandingY = platform.y;
     framesSinceHigherLanding = 0;
@@ -435,16 +431,13 @@ function landOnPlatform(platform) {
   }
 }
 
-// ================= EFFECTS =================
 function spawnDashEffect() {
-  // White afterimage of the player
   const ghost = document.createElement('div');
   ghost.className = 'dash-ghost';
   ghost.style.transform = 'translate(' + playerX + 'px, ' + playerY + 'px)';
   worldElement.appendChild(ghost);
   setTimeout(() => ghost.remove(), 300);
 
-  // Two thin white speed lines behind the player
   for (let i = 0; i < 2; i++) {
     const line = document.createElement('div');
     line.className = 'dash-streak';
@@ -468,7 +461,6 @@ function spawnRingEffect() {
   setTimeout(() => ring.remove(), 350);
 }
 
-// ================= ABILITY ICONS =================
 function updateAbilityIcon(ability) {
   const msLeft = Math.max(0, ability.readyTime - performance.now());
 
@@ -484,7 +476,6 @@ function updateAbilityIcon(ability) {
   }
 }
 
-// ================= PLAYER ACTIONS =================
 function tryDoubleJump(now) {
   const canUse = jumpPressed && !onGround && now >= doubleJumpAbility.readyTime;
   jumpPressed = false;
@@ -492,7 +483,7 @@ function tryDoubleJump(now) {
 
   velocityY = jumpPower;
   doubleJumpAbility.readyTime = now + doubleJumpCooldown;
-  dashFramesLeft = 0; // a double jump cancels a dash
+  dashFramesLeft = 0;
   spawnRingEffect();
 }
 
@@ -549,17 +540,14 @@ function updateLava() {
     let lavaSpeed = lavaStartSpeed + framesSinceStart * lavaSpeedGain;
     lavaSpeed = Math.min(lavaSpeed, lavaMaxSpeed);
 
-    // Standing around makes the lava faster
     if (framesSinceHigherLanding > stallFrameLimit) lavaSpeed *= stallSpeedMultiplier;
 
     lavaTop -= lavaSpeed;
   }
 
-  // The lava can never fall too far behind
   lavaTop = Math.min(lavaTop, playerY + playerHeight + maxLavaDistance);
 }
 
-// ================= MAIN UPDATE =================
 function update() {
   const now = performance.now();
 
@@ -574,22 +562,18 @@ function update() {
   updatePlatforms();
   playerX = clamp(playerX, 0, window.innerWidth - playerWidth);
 
-  // Normal jump
   if (pressedKeys['KeyW'] && onGround) {
     velocityY = jumpPower;
     onGround = false;
   }
 
-  // The lava starts rising when you first move
   if (pressedKeys['KeyA'] || pressedKeys['KeyD'] || pressedKeys['KeyW']) hasStarted = true;
 
-  // Gravity
   const oldBottom = playerY + playerHeight;
   velocityY += gravity;
   playerY += velocityY;
   const newBottom = playerY + playerHeight;
 
-  // Land on platforms (only from above, you can jump up through them)
   onGround = false;
   platformUnderPlayer = null;
 
@@ -607,7 +591,6 @@ function update() {
     }
   }
 
-  // Camera only moves up
   const wantedCameraY = playerY - window.innerHeight * 0.45;
   if (wantedCameraY < cameraY) {
     cameraY += (wantedCameraY - cameraY) * 0.1;
@@ -616,7 +599,6 @@ function update() {
   updateLava();
   collectCrystals();
 
-  // Score
   const currentHeight = Math.round((groundTop - playerHeight - playerY) / 10);
   if (currentHeight > bestHeight) bestHeight = currentHeight;
   heightText.textContent = 'Height: ' + bestHeight + ' m';
@@ -624,14 +606,50 @@ function update() {
   buildLevelAhead();
   removeOldObjects();
 
-  // Lose by touching lava or falling off the bottom of the screen
   const touchingLava = playerY + playerHeight > lavaTop;
   const fellOffScreen = playerY > cameraY + window.innerHeight;
   if (touchingLava || fellOffScreen) gameOver();
 }
 
-// ================= DRAWING =================
+function updatePlayerSprite() {
+  let direction = facingDirection;
+  if (dashFramesLeft > 0) direction = dashDirection;
+  const lookingLeft = (direction === -1);
+
+  const movingLeft = pressedKeys['KeyA'] && !pressedKeys['KeyD'];
+  const movingRight = pressedKeys['KeyD'] && !pressedKeys['KeyA'];
+  const isDashing = dashFramesLeft > 0;
+  const isWalking = (movingLeft || movingRight || isDashing) && !isCountingDown && !isDead;
+
+  let newSprite;
+
+  if (!onGround) {
+    // In the air
+    if (lookingLeft) newSprite = sprites.jumpLeft;
+    else newSprite = sprites.jumpRight;
+  } else if (isWalking) {
+    // Swap between the two walking images every few frames
+    const useFirstImage = (Math.floor(frameCount / framesPerWalkImage) % 2 === 0);
+
+    if (lookingLeft && useFirstImage) newSprite = sprites.walkLeft1;
+    else if (lookingLeft) newSprite = sprites.walkLeft2;
+    else if (useFirstImage) newSprite = sprites.walkRight1;
+    else newSprite = sprites.walkRight2;
+  } else {
+    // Standing still
+    if (lookingLeft) newSprite = sprites.idleLeft;
+    else newSprite = sprites.idleRight;
+  }
+
+  // Only change the image when it is different
+  if (newSprite !== currentSprite) {
+    playerImage.src = newSprite;
+    currentSprite = newSprite;
+  }
+}
+
 function draw() {
+  updatePlayerSprite();
   playerElement.style.transform = 'translate(' + playerX + 'px, ' + playerY + 'px)';
   worldElement.style.transform = 'translateY(' + (-cameraY) + 'px)';
   lavaElement.style.transform = 'translateY(' + (lavaTop - cameraY) + 'px)';
