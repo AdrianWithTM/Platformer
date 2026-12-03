@@ -1,3 +1,4 @@
+
 const playerElement = document.getElementById('player');
 const playerImage = document.getElementById('playerpng');
 const worldElement = document.getElementById('world');
@@ -20,7 +21,6 @@ const jumpPower = -14;
 const dashSpeed = 18;
 const dashFrames = 10;
 const dashCooldown = 3000;
-
 const doubleJumpCooldown = 4000;
 
 const lavaStartSpeed = 1.2;
@@ -34,22 +34,6 @@ const stallSpeedMultiplier = 1.5;
 const bouncePower = -20;
 const crumbleDelay = 30;
 
-const groundTop = window.innerHeight - groundHeight;
-groundElement.style.top = groundTop + 'px';
-
-let playerX, playerY, velocityY, onGround;
-let facingDirection, dashDirection, dashFramesLeft;
-let dashPressed, jumpPressed;
-let isCountingDown, isDead, hasStarted;
-let cameraY, lavaTop, framesSinceStart, bestHeight;
-let frameCount, framesSinceHigherLanding, highestLandingY;
-
-let platforms, crystals, platformUnderPlayer;
-let highestPlatformY, lastPlatformCenterX;
-let sectionsBuilt, sectionsSinceDash, sectionsSinceDoubleJump, sectionsSinceChallenge;
-
-const pressedKeys = {};
-
 const sprites = {
   idleRight: 'RightIdle.png',
   idleLeft: 'LeftIdle.png',
@@ -60,29 +44,43 @@ const sprites = {
   walkLeft1: 'LeftWalk1.png',
   walkLeft2: 'LeftWalk2.png'
 };
-
 const framesPerWalkImage = 8;
-
-let currentSprite = '';
 
 for (const name in sprites) {
   const preloadImage = new Image();
   preloadImage.src = sprites[name];
 }
 
-function createAbility(elementId, cooldown) {
-  const icon = document.getElementById(elementId);
-  return {
-    icon: icon,
-    fill: icon.querySelector('.ability-fill'),
-    timerText: icon.querySelector('.ability-time'),
-    cooldown: cooldown,
-    readyTime: 0
-  };
+const groundTop = window.innerHeight - groundHeight;
+groundElement.style.top = groundTop + 'px';
+
+let playerX, playerY, velocityY, onGround;
+let facingDirection, dashDirection, dashFramesLeft;
+let dashPressed, jumpPressed;
+let currentSprite = '';
+
+let isCountingDown, isDead, hasStarted;
+let cameraY, lavaTop, framesSinceStart, bestHeight;
+let frameCount, framesSinceHigherLanding, highestLandingY;
+
+let platforms, crystals, platformUnderPlayer;
+let highestPlatformY, lastPlatformCenterX;
+let sectionsBuilt, sectionsSinceDash, sectionsSinceDoubleJump, sectionsSinceChallenge;
+
+const pressedKeys = {};
+
+function randomBetween(min, max) {
+  return min + Math.random() * (max - min);
 }
 
-const dashAbility = createAbility('dashAbility', dashCooldown);
-const doubleJumpAbility = createAbility('doubleJumpAbility', doubleJumpCooldown);
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(value, max));
+}
+
+function difficulty() {
+  const metersClimbed = (groundTop - highestPlatformY) / 10;
+  return clamp(metersClimbed / 150, 0, 1);
+}
 
 window.addEventListener('keydown', (event) => {
   pressedKeys[event.code] = true;
@@ -99,19 +97,6 @@ window.addEventListener('keyup', (event) => {
   pressedKeys[event.code] = false;
 });
 
-function randomBetween(min, max) {
-  return min + Math.random() * (max - min);
-}
-
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(value, max));
-}
-
-function difficulty() {
-  const metersClimbed = (groundTop - highestPlatformY) / 10;
-  return clamp(metersClimbed / 150, 0, 1);
-}
-
 function resetGame() {
   for (const platform of platforms || []) {
     if (platform.element) platform.element.remove();
@@ -124,7 +109,6 @@ function resetGame() {
   playerY = groundTop - playerHeight;
   velocityY = 0;
   onGround = true;
-
   facingDirection = 1;
   dashDirection = 1;
   dashFramesLeft = 0;
@@ -146,7 +130,6 @@ function resetGame() {
   platforms = [{ x: -100000, y: groundTop, width: 200000, type: 'normal', isSolid: true, element: null }];
   crystals = [];
   platformUnderPlayer = null;
-
   highestPlatformY = groundTop;
   lastPlatformCenterX = playerX + playerWidth / 2;
   sectionsBuilt = 0;
@@ -159,7 +142,7 @@ function resetGame() {
   startCountdown();
 }
 
-function startCountdown() {
+function startCountdown(){
   isCountingDown = true;
   dashPressed = false;
   jumpPressed = false;
@@ -171,7 +154,7 @@ function startCountdown() {
   function showNextWord() {
     countdownElement.textContent = words[wordIndex];
 
-    if (words[wordIndex] === 'Climb!') {
+    if (words[wordIndex] === 'Climb!'){
       isCountingDown = false;
       setTimeout(() => countdownElement.classList.add('hidden'), 500);
       return;
@@ -183,12 +166,103 @@ function startCountdown() {
   showNextWord();
 }
 
-function gameOver() {
+function gameOver(){
   isDead = true;
   finalScoreText.textContent = 'You climbed ' + bestHeight + ' m';
   gameOverScreen.classList.add('show');
 }
 
+function spawnDashEffect(){
+  const ghost = document.createElement('div');
+  ghost.className = 'dash-ghost';
+  ghost.style.transform = 'translate(' + playerX + 'px, ' + playerY + 'px)';
+  worldElement.appendChild(ghost);
+  setTimeout(() => ghost.remove(), 300);
+
+  for (let i = 0; i < 2; i++){
+    const line = document.createElement('div');
+    line.className = 'dash-streak';
+
+    let lineX = playerX - 40;
+    if (dashDirection === -1) lineX = playerX + playerWidth - 5;
+    const lineY = playerY + randomBetween(4, playerHeight - 4);
+
+    line.style.transform = 'translate(' + lineX + 'px, ' + lineY + 'px)';
+    worldElement.appendChild(line);
+    setTimeout(() => line.remove(), 250);
+  }
+}
+
+function spawnRingEffect() {
+  const ring = document.createElement('div');
+  ring.className = 'jump-ring';
+  ring.style.left = playerX + 'px';
+  ring.style.top = (playerY + playerHeight - 7) + 'px';
+  worldElement.appendChild(ring);
+  setTimeout(() => ring.remove(), 350);
+}
+
+function createAbility(elementId, cooldown) {
+  const icon = document.getElementById(elementId);
+  return {
+    icon: icon,
+    fill: icon.querySelector('.ability-fill'),
+    timerText: icon.querySelector('.ability-time'),
+    cooldown: cooldown,
+    readyTime: 0
+  };
+}
+
+const dashAbility = createAbility('dashAbility', dashCooldown);
+const doubleJumpAbility = createAbility('doubleJumpAbility', doubleJumpCooldown);
+
+function tryDash(now) {
+  const canUse = dashPressed && dashFramesLeft <= 0 && now >= dashAbility.readyTime;
+  dashPressed = false;
+  if (!canUse) return;
+
+  dashFramesLeft = dashFrames;
+  dashDirection = facingDirection;
+  dashAbility.readyTime = now + dashCooldown;
+}
+
+function tryDoubleJump(now){
+  const canUse = jumpPressed && !onGround && now >= doubleJumpAbility.readyTime;
+  jumpPressed = false;
+  if (!canUse) return;
+
+  velocityY = jumpPower;
+  doubleJumpAbility.readyTime = now + doubleJumpCooldown;
+  dashFramesLeft = 0;
+  spawnRingEffect();
+}
+
+function updateAbilityIcon(ability){
+  const msLeft = Math.max(0, ability.readyTime - performance.now());
+
+  if (msLeft > 0) {
+    const percentDone = (1 - msLeft / ability.cooldown) * 100;
+    ability.icon.classList.add('cooling');
+    ability.fill.style.height = percentDone + '%';
+    ability.timerText.textContent = (msLeft / 1000).toFixed(2);
+  } else {
+    ability.icon.classList.remove('cooling');
+    ability.fill.style.height = '0%';
+    ability.timerText.textContent = '';
+  }
+}
+
+// ======================================================================
+//  PLATFORMS: shared code
+//
+//  HOW TO ADD A NEW PLATFORM TYPE (example name: 'spike')
+//   1. Copy the ENEMY block below and rename its 3 functions
+//      (setupSpikePlatform, updateSpikePlatform, landOnSpikePlatform)
+//   2. Add one line for each of them in addPlatform, updatePlatforms
+//      and landOnPlatform (look for the 'enemy' lines)
+//   3. Add it to pickPlatformType so it appears in the level
+//   4. Add a CSS rule:  .platform.spike { background-color: ...; }
+// ======================================================================
 function addPlatform(centerX, y, width, type) {
   type = type || 'normal';
   width = Math.min(width, window.innerWidth);
@@ -204,22 +278,148 @@ function addPlatform(centerX, y, width, type) {
     width: width,
     type: type,
     element: element,
-    isSolid: true,
-    crumbleTimer: null,
-    fallSpeed: 0
+    isSolid: true
   };
 
-  if (type === 'moving') {
-    platform.startX = platform.x;
-    platform.moveRange = Math.min(randomBetween(70, 130), platform.x, window.innerWidth - width - platform.x);
-    platform.moveSpeed = randomBetween(0.02, 0.035);
-    platform.moveOffset = randomBetween(0, Math.PI * 2);
-  }
+  if (type === 'crumble') setupCrumblePlatform(platform);
+  if (type === 'moving') setupMovingPlatform(platform);
+  if (type === 'bounce') setupBouncePlatform(platform);
+  if (type === 'enemy') setupEnemyPlatform(platform);
 
-  element.style.transform = 'translate(' + platform.x + 'px, ' + y + 'px)';
+  movePlatformElement(platform);
   worldElement.appendChild(element);
   platforms.push(platform);
   lastPlatformCenterX = centerX;
+}
+
+function movePlatformElement(platform){
+  platform.element.style.transform = 'translate(' + platform.x + 'px, ' + platform.y + 'px)';
+}
+
+function pickPlatformType() {
+  const level = difficulty();
+  const roll = Math.random();
+
+  if (level > 0.05 && roll < 0.12 + 0.12 * level) return 'crumble';
+  if (level > 0.1 && roll < 0.24 + 0.26 * level) return 'moving';
+  if (level > 0.15 && roll < 0.36 + 0.40 * level) return 'enemy';
+  return 'normal';
+}
+
+function updatePlatforms(){
+  for (const platform of platforms){
+    if (platform.type === 'crumble') updateCrumblePlatform(platform);
+    if (platform.type === 'moving') updateMovingPlatform(platform);
+    if (platform.type === 'bounce') updateBouncePlatform(platform);
+    if (platform.type === 'enemy') updateEnemyPlatform(platform);
+  }
+}
+
+function landOnPlatform(platform){
+  playerY = platform.y - playerHeight;
+
+  if (platform.y < highestLandingY - 1){
+    highestLandingY = platform.y;
+    framesSinceHigherLanding = 0;
+  }
+
+  if (platform.type === 'bounce'){
+    landOnBouncePlatform(platform);
+    return;
+  }
+
+  velocityY = 0;
+  onGround = true;
+  platformUnderPlayer = platform;
+
+  if (platform.type === 'crumble') landOnCrumblePlatform(platform);
+  if (platform.type === 'moving') landOnMovingPlatform(platform);
+  if (platform.type === 'enemy') landOnEnemyPlatform(platform);
+}
+
+function setupCrumblePlatform(platform){
+  platform.crumbleTimer = null;
+  platform.fallSpeed = 0;
+}
+
+function updateCrumblePlatform(platform){
+  if (platform.crumbleTimer === null) return;
+
+  platform.crumbleTimer--;
+
+  if (platform.crumbleTimer <= 0) {
+    platform.isSolid = false;
+    platform.fallSpeed += gravity;
+    platform.y += platform.fallSpeed;
+    movePlatformElement(platform);
+  }
+}
+
+function landOnCrumblePlatform(platform){
+  if (platform.crumbleTimer === null) {
+    platform.crumbleTimer = crumbleDelay;
+    platform.element.classList.add('crumbling');
+  }
+}
+
+function setupMovingPlatform(platform){
+  platform.startX = platform.x;
+  platform.moveRange = Math.min(randomBetween(70, 130), platform.x, window.innerWidth - platform.width - platform.x);
+  platform.moveSpeed = randomBetween(0.02, 0.035);
+  platform.moveOffset = randomBetween(0, Math.PI * 2);
+}
+
+function updateMovingPlatform(platform){
+  const newX = platform.startX + Math.sin(frameCount * platform.moveSpeed + platform.moveOffset) * platform.moveRange;
+  const movedBy = newX - platform.x;
+
+  if (platform === platformUnderPlayer) playerX += movedBy;
+
+  platform.x = newX;
+  movePlatformElement(platform);
+}
+
+function landOnMovingPlatform(platform){
+}
+
+function setupBouncePlatform(platform){
+}
+
+function updateBouncePlatform(platform){
+}
+
+function landOnBouncePlatform(platform){
+  velocityY = bouncePower;
+  spawnRingEffect();
+}
+
+
+// ======================================================================
+//  PLATFORM TYPE: enemy  (TEMPLATE, fill in the 3 functions)
+//
+//  Right now an enemy platform behaves exactly like a normal platform.
+//  Useful variables:
+//    platform.x, platform.y, platform.width   position and size
+//    platform.element                         the picture on screen
+//    playerX, playerY, velocityY              the player
+//    gameOver()                               kills the player
+//  CSS to copy into platformercss.css:
+//    .platform.enemy { background-color: #7a1f1f; border-top-color: #ff4d4d; }
+// ======================================================================
+function setupEnemyPlatform(platform){
+  platform.width = 100;
+  // Example:
+  // platform.enemyDirection = 1;
+}
+
+function updateEnemyPlatform(platform){
+
+}
+
+
+function landOnEnemyPlatform(platform){
+  // Example:
+  // gameOver();
 }
 
 function addCrystal(centerX, y) {
@@ -238,13 +438,24 @@ function maybeAddCrystal(chance) {
   }
 }
 
-function pickPlatformType() {
-  const level = difficulty();
-  const roll = Math.random();
+function collectCrystals() {
+  for (let i = crystals.length - 1; i >= 0; i--) {
+    const crystal = crystals[i];
 
-  if (level > 0.05 && roll < 0.12 + 0.12 * level) return 'crumble';
-  if (level > 0.1 && roll < 0.24 + 0.26 * level) return 'moving';
-  return 'normal';
+    const touching =
+      playerX + playerWidth > crystal.x &&
+      playerX < crystal.x + crystal.width &&
+      playerY + playerHeight > crystal.y &&
+      playerY < crystal.y + crystal.height;
+
+    if (touching) {
+      dashAbility.readyTime = 0;
+      doubleJumpAbility.readyTime = 0;
+      crystal.element.remove();
+      crystals.splice(i, 1);
+      spawnRingEffect();
+    }
+  }
 }
 
 function makeEasySection(platformCount) {
@@ -383,120 +594,6 @@ function removeOldObjects() {
   }
 }
 
-function updatePlatforms() {
-  for (const platform of platforms) {
-    if (platform.type === 'moving') {
-      const newX = platform.startX + Math.sin(frameCount * platform.moveSpeed + platform.moveOffset) * platform.moveRange;
-      const movedBy = newX - platform.x;
-
-      if (platform === platformUnderPlayer) playerX += movedBy;
-      platform.x = newX;
-      platform.element.style.transform = 'translate(' + platform.x + 'px, ' + platform.y + 'px)';
-    }
-
-    if (platform.crumbleTimer !== null) {
-      platform.crumbleTimer--;
-
-      if (platform.crumbleTimer <= 0) {
-        platform.isSolid = false;
-        platform.fallSpeed += gravity;
-        platform.y += platform.fallSpeed;
-        platform.element.style.transform = 'translate(' + platform.x + 'px, ' + platform.y + 'px)';
-      }
-    }
-  }
-}
-
-function landOnPlatform(platform) {
-  playerY = platform.y - playerHeight;
-
-  if (platform.y < highestLandingY - 1) {
-    highestLandingY = platform.y;
-    framesSinceHigherLanding = 0;
-  }
-
-  if (platform.type === 'bounce') {
-    velocityY = bouncePower;
-    spawnRingEffect();
-    return;
-  }
-
-  velocityY = 0;
-  onGround = true;
-  platformUnderPlayer = platform;
-
-  if (platform.type === 'crumble' && platform.crumbleTimer === null) {
-    platform.crumbleTimer = crumbleDelay;
-    platform.element.classList.add('crumbling');
-  }
-}
-
-function spawnDashEffect() {
-  const ghost = document.createElement('div');
-  ghost.className = 'dash-ghost';
-  ghost.style.transform = 'translate(' + playerX + 'px, ' + playerY + 'px)';
-  worldElement.appendChild(ghost);
-  setTimeout(() => ghost.remove(), 300);
-
-  for (let i = 0; i < 2; i++) {
-    const line = document.createElement('div');
-    line.className = 'dash-streak';
-
-    let lineX = playerX - 40;
-    if (dashDirection === -1) lineX = playerX + playerWidth - 5;
-    const lineY = playerY + randomBetween(4, playerHeight - 4);
-
-    line.style.transform = 'translate(' + lineX + 'px, ' + lineY + 'px)';
-    worldElement.appendChild(line);
-    setTimeout(() => line.remove(), 250);
-  }
-}
-
-function spawnRingEffect() {
-  const ring = document.createElement('div');
-  ring.className = 'jump-ring';
-  ring.style.left = playerX + 'px';
-  ring.style.top = (playerY + playerHeight - 7) + 'px';
-  worldElement.appendChild(ring);
-  setTimeout(() => ring.remove(), 350);
-}
-
-function updateAbilityIcon(ability) {
-  const msLeft = Math.max(0, ability.readyTime - performance.now());
-
-  if (msLeft > 0) {
-    const percentDone = (1 - msLeft / ability.cooldown) * 100;
-    ability.icon.classList.add('cooling');
-    ability.fill.style.height = percentDone + '%';
-    ability.timerText.textContent = (msLeft / 1000).toFixed(2);
-  } else {
-    ability.icon.classList.remove('cooling');
-    ability.fill.style.height = '0%';
-    ability.timerText.textContent = '';
-  }
-}
-
-function tryDoubleJump(now) {
-  const canUse = jumpPressed && !onGround && now >= doubleJumpAbility.readyTime;
-  jumpPressed = false;
-  if (!canUse) return;
-
-  velocityY = jumpPower;
-  doubleJumpAbility.readyTime = now + doubleJumpCooldown;
-  dashFramesLeft = 0;
-  spawnRingEffect();
-}
-
-function tryDash(now) {
-  const canUse = dashPressed && dashFramesLeft <= 0 && now >= dashAbility.readyTime;
-  dashPressed = false;
-  if (!canUse) return;
-
-  dashFramesLeft = dashFrames;
-  dashDirection = facingDirection;
-  dashAbility.readyTime = now + dashCooldown;
-}
-
 function movePlayerSideways() {
   const isDashing = dashFramesLeft > 0;
 
@@ -512,23 +609,36 @@ function movePlayerSideways() {
   playerElement.classList.toggle('dashing', isDashing);
 }
 
-function collectCrystals() {
-  for (let i = crystals.length - 1; i >= 0; i--) {
-    const crystal = crystals[i];
+function updatePlayerSprite() {
+  let direction = facingDirection;
+  if (dashFramesLeft > 0) direction = dashDirection;
+  const lookingLeft = (direction === -1);
 
-    const touching =
-      playerX + playerWidth > crystal.x &&
-      playerX < crystal.x + crystal.width &&
-      playerY + playerHeight > crystal.y &&
-      playerY < crystal.y + crystal.height;
+  const movingLeft = pressedKeys['KeyA'] && !pressedKeys['KeyD'];
+  const movingRight = pressedKeys['KeyD'] && !pressedKeys['KeyA'];
+  const isDashing = dashFramesLeft > 0;
+  const isWalking = (movingLeft || movingRight || isDashing) && !isCountingDown && !isDead;
 
-    if (touching) {
-      dashAbility.readyTime = 0;
-      doubleJumpAbility.readyTime = 0;
-      crystal.element.remove();
-      crystals.splice(i, 1);
-      spawnRingEffect();
-    }
+  let newSprite;
+
+  if (!onGround) {
+    if (lookingLeft) newSprite = sprites.jumpLeft;
+    else newSprite = sprites.jumpRight;
+  } else if (isWalking) {
+    const useFirstImage = (Math.floor(frameCount / framesPerWalkImage) % 2 === 0);
+
+    if (lookingLeft && useFirstImage) newSprite = sprites.walkLeft1;
+    else if (lookingLeft) newSprite = sprites.walkLeft2;
+    else if (useFirstImage) newSprite = sprites.walkRight1;
+    else newSprite = sprites.walkRight2;
+  } else {
+    if (lookingLeft) newSprite = sprites.idleLeft;
+    else newSprite = sprites.idleRight;
+  }
+
+  if (newSprite !== currentSprite) {
+    playerImage.src = newSprite;
+    currentSprite = newSprite;
   }
 }
 
@@ -609,43 +719,6 @@ function update() {
   const touchingLava = playerY + playerHeight > lavaTop;
   const fellOffScreen = playerY > cameraY + window.innerHeight;
   if (touchingLava || fellOffScreen) gameOver();
-}
-
-function updatePlayerSprite() {
-  let direction = facingDirection;
-  if (dashFramesLeft > 0) direction = dashDirection;
-  const lookingLeft = (direction === -1);
-
-  const movingLeft = pressedKeys['KeyA'] && !pressedKeys['KeyD'];
-  const movingRight = pressedKeys['KeyD'] && !pressedKeys['KeyA'];
-  const isDashing = dashFramesLeft > 0;
-  const isWalking = (movingLeft || movingRight || isDashing) && !isCountingDown && !isDead;
-
-  let newSprite;
-
-  if (!onGround) {
-    // In the air
-    if (lookingLeft) newSprite = sprites.jumpLeft;
-    else newSprite = sprites.jumpRight;
-  } else if (isWalking) {
-    // Swap between the two walking images every few frames
-    const useFirstImage = (Math.floor(frameCount / framesPerWalkImage) % 2 === 0);
-
-    if (lookingLeft && useFirstImage) newSprite = sprites.walkLeft1;
-    else if (lookingLeft) newSprite = sprites.walkLeft2;
-    else if (useFirstImage) newSprite = sprites.walkRight1;
-    else newSprite = sprites.walkRight2;
-  } else {
-    // Standing still
-    if (lookingLeft) newSprite = sprites.idleLeft;
-    else newSprite = sprites.idleRight;
-  }
-
-  // Only change the image when it is different
-  if (newSprite !== currentSprite) {
-    playerImage.src = newSprite;
-    currentSprite = newSprite;
-  }
 }
 
 function draw() {
