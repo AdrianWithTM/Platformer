@@ -255,6 +255,11 @@ html, body {
     border-top: 6px solid #5bff9a;
 }
 
+.platform.enemy {
+    background-color: #5c2054;
+    border-top: 6px solid #c532cf;
+}
+
 .crystal {
     position: absolute;
     width: 30px;
