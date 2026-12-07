@@ -4,6 +4,8 @@ html, body {
     margin: 0;
     overflow: hidden;
     font-family: system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .background {
@@ -256,17 +258,45 @@ html, body {
 }
 
 .platform.enemy {
-    background-color: #5c2054;
-    border-top: 6px solid #c532cf;
+    height: 60px;
+    background: none;
+    border: none;
+    border-radius: 0;
 }
 
-.crystal {
-    position: absolute;
-    width: 30px;
-    height: 30px;
-    background: #7df9ff;
-    transform: rotate(45deg);
-    box-shadow: 0 0 12px 3px rgba(125, 249, 255, 0.8);
-    z-index: 1;
+.enemy-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
     pointer-events: none;
+    user-select: none;
+}
+
+.platform.enemy.defeated {
+    animation: enemyDefeat 0.3s ease-out forwards;
+}
+
+@keyframes enemyDefeat {
+    from { opacity: 1; filter: brightness(2); }
+    to   { opacity: 0; filter: brightness(4); }
+}
+
+.attack-slash {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 8px solid transparent;
+    border-bottom-color: white;
+    border-radius: 50%;
+    box-sizing: border-box;
+    filter: drop-shadow(0 0 6px white);
+    z-index: 2;
+    pointer-events: none;
+    animation: slashFade 0.2s ease-out forwards;
+}
+
+@keyframes slashFade {
+    from { opacity: 0.95; }
+    to   { opacity: 0; }
 }
