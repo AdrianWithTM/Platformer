@@ -22,6 +22,11 @@ const dashSpeed = 18;
 const dashFrames = 10;
 const dashCooldown = 3000;
 const doubleJumpCooldown = 4000;
+const attackCooldown = 1000;
+const attackFrames = 12;        // how long one swing lasts
+const attackRange = 70;         // how far the swing reaches below the player's feet
+const attackPadding = 10;       // extra reach to the left/right, and up into the player's body
+const attackKeys = ['KeyS'];    // keys that attack
 
 const lavaStartSpeed = 1.2;
 const lavaSpeedGain = 0.0004;
@@ -32,6 +37,12 @@ const stallFrameLimit = 90;
 const stallSpeedMultiplier = 1.5;
 
 const bouncePower = -20;
+const enemyBoostPower = -16;    // upward boost for killing an enemy (like a yellow orb)
+const enemyWidth = 80;
+const enemyHeight = 60;
+const framesPerEnemyImage = 40; // bigger = slower swap between the two enemy pictures
+const enemyRowCount = 5;        // enemies in the "enemy row" section
+const enemyRowMinLevel = 0.15;  // difficulty() needed before that section can appear
 const crumbleDelay = 30;
 
 const sprites = {
@@ -42,8 +53,11 @@ const sprites = {
   walkRight1: 'RightWalk1.png',
   walkRight2: 'RightWalk2.png',
   walkLeft1: 'LeftWalk1.png',
-  walkLeft2: 'LeftWalk2.png'
+  walkLeft2: 'LeftWalk2.png',
+  enemy1: 'Enemy1.png',
+  enemy2: 'Enemy2.png'
 };
+const enemyFrames = [sprites.enemy1, sprites.enemy2];
 const framesPerWalkImage = 8;
 
 for (const name in sprites) {
@@ -56,18 +70,21 @@ groundElement.style.top = groundTop + 'px';
 
 let playerX, playerY, velocityY, onGround;
 let facingDirection, dashDirection, dashFramesLeft;
-let dashPressed, jumpPressed;
+let dashPressed, jumpPressed, attackPressed;
+let attackFramesLeft, attackHasHit, attackElement;
 let currentSprite = '';
 
 let isCountingDown, isDead, hasStarted;
 let cameraY, lavaTop, framesSinceStart, bestHeight;
 let frameCount, framesSinceHigherLanding, highestLandingY;
 
-let platforms, crystals, platformUnderPlayer;
+let platforms, platformUnderPlayer;
 let highestPlatformY, lastPlatformCenterX;
-let sectionsBuilt, sectionsSinceDash, sectionsSinceDoubleJump, sectionsSinceChallenge;
+let sectionsBuilt, sectionsSinceDash, sectionsSinceDoubleJump, sectionsSinceChallenge, sectionsSinceEnemyRow;
 
 const pressedKeys = {};
+
+const warnBeforeLeaving = true;   // ask "Leave site?" if you try to close or reload the tab while playing
 
 function randomBetween(min, max) {
   return min + Math.random() * (max - min);
@@ -82,28 +99,68 @@ function difficulty() {
   return clamp(metersClimbed / 150, 0, 1);
 }
 
+// You are "playing" from the countdown until you burn
+function isPlaying() {
+  return !isDead;
+}
+
+// Browser shortcuts that would interrupt the game: Ctrl/Cmd + any letter or number
+// (A select all, S save, D bookmark, W close tab, F find, P print, ...) plus F1/F3/F6/F7.
+// Left alone on purpose: F5 (reload), F12 and Ctrl+Shift+I/J/C (dev tools), zoom keys.
+function isBrowserShortcut(event) {
+  const code = event.code;
+
+  if (event.ctrlKey || event.metaKey) {
+    if (event.shiftKey && (code === 'KeyI' || code === 'KeyJ' || code === 'KeyC')) return false;
+    if (code === 'Digit0') return false;
+    return code.startsWith('Key') || code.startsWith('Digit');
+  }
+
+  return code === 'F1' || code === 'F3' || code === 'F6' || code === 'F7';
+}
+
+function releaseAllKeys() {
+  for (const code in pressedKeys) pressedKeys[code] = false;
+}
+
 window.addEventListener('keydown', (event) => {
+  if (isPlaying() && isBrowserShortcut(event)) event.preventDefault();
+
   pressedKeys[event.code] = true;
   if (event.repeat) return;
 
-  if (event.code === 'KeyR' && isDead) resetGame();
+  if (event.code === 'KeyR' && isDead && !event.ctrlKey && !event.metaKey) resetGame();
   if (isCountingDown || isDead) return;
 
   if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') dashPressed = true;
   if (event.code === 'KeyW') jumpPressed = true;
+  if (attackKeys.includes(event.code)) attackPressed = true;
 });
+
 
 window.addEventListener('keyup', (event) => {
   pressedKeys[event.code] = false;
+
+  // On Mac, letter keyups are never sent while Cmd is held, so let go of everything
+  if (event.code === 'MetaLeft' || event.code === 'MetaRight') releaseAllKeys();
+});
+
+// Switching tabs or windows would otherwise leave keys "stuck" down
+window.addEventListener('blur', releaseAllKeys);
+
+// Browsers don't let pages block Ctrl+W / Ctrl+T / Ctrl+N, but they do let a page
+// ask for confirmation before the tab closes or reloads
+window.addEventListener('beforeunload', (event) => {
+  if (!warnBeforeLeaving || !isPlaying()) return;
+  event.preventDefault();
+  event.returnValue = '';
 });
 
 function resetGame() {
   for (const platform of platforms || []) {
     if (platform.element) platform.element.remove();
   }
-  for (const crystal of crystals || []) {
-    crystal.element.remove();
-  }
+  if (attackElement) attackElement.remove();
 
   playerX = (window.innerWidth - playerWidth) / 2;
   playerY = groundTop - playerHeight;
@@ -114,8 +171,12 @@ function resetGame() {
   dashFramesLeft = 0;
   dashPressed = false;
   jumpPressed = false;
+  attackPressed = false;
+  attackFramesLeft = 0;
+  attackElement = null;
   dashAbility.readyTime = 0;
   doubleJumpAbility.readyTime = 0;
+  attackAbility.readyTime = 0;
 
   hasStarted = false;
   isDead = false;
@@ -128,7 +189,6 @@ function resetGame() {
   bestHeight = 0;
 
   platforms = [{ x: -100000, y: groundTop, width: 200000, type: 'normal', isSolid: true, element: null }];
-  crystals = [];
   platformUnderPlayer = null;
   highestPlatformY = groundTop;
   lastPlatformCenterX = playerX + playerWidth / 2;
@@ -136,6 +196,7 @@ function resetGame() {
   sectionsSinceDash = 5;
   sectionsSinceDoubleJump = 5;
   sectionsSinceChallenge = 5;
+  sectionsSinceEnemyRow = 5;
 
   gameOverScreen.classList.remove('show');
   buildLevelAhead();
@@ -146,6 +207,7 @@ function startCountdown(){
   isCountingDown = true;
   dashPressed = false;
   jumpPressed = false;
+  attackPressed = false;
   countdownElement.classList.remove('hidden');
 
   const words = ['3', '2', '1', 'Climb!'];
@@ -215,6 +277,7 @@ function createAbility(elementId, cooldown) {
 
 const dashAbility = createAbility('dashAbility', dashCooldown);
 const doubleJumpAbility = createAbility('doubleJumpAbility', doubleJumpCooldown);
+const attackAbility = createAbility('attackAbility', attackCooldown);
 
 function tryDash(now) {
   const canUse = dashPressed && dashFramesLeft <= 0 && now >= dashAbility.readyTime;
@@ -235,6 +298,87 @@ function tryDoubleJump(now){
   doubleJumpAbility.readyTime = now + doubleJumpCooldown;
   dashFramesLeft = 0;
   spawnRingEffect();
+}
+
+function refreshAbilities() {
+  dashAbility.readyTime = 0;
+  doubleJumpAbility.readyTime = 0;
+  attackAbility.readyTime = 0;
+}
+
+function tryAttack(now){
+  const canUse = attackPressed && attackFramesLeft <= 0 && now >= attackAbility.readyTime;
+  attackPressed = false;
+  if (!canUse) return;
+
+  attackFramesLeft = attackFrames;
+  attackHasHit = false;
+  attackAbility.readyTime = now + attackCooldown;
+
+  attackElement = document.createElement('div');
+  attackElement.className = 'attack-slash';
+  attackElement.style.width = (playerWidth + 2 * attackPadding) + 'px';
+  attackElement.style.height = (attackRange + attackPadding) + 'px';
+  worldElement.appendChild(attackElement);
+}
+
+// Runs every frame while a swing is active: checks for enemies below the player and moves the slash picture
+function updateAttack(){
+  if (attackFramesLeft <= 0) return;
+
+  // the hit area is a box directly below the player
+  const reachLeft = playerX - attackPadding;
+  const reachRight = playerX + playerWidth + attackPadding;
+  const reachTop = playerY + playerHeight - attackPadding;
+  const reachBottom = playerY + playerHeight + attackRange;
+
+  // a swing can only kill ONE enemy: the closest one inside the hit area
+  let closestEnemy = null;
+  let closestDistance = Infinity;
+
+  if (!attackHasHit) {
+    const feetX = playerX + playerWidth / 2;
+    const feetY = playerY + playerHeight;
+
+    for (const platform of platforms) {
+      if (platform.type !== 'enemy' || platform.defeated) continue;
+
+      const hit =
+        reachRight > platform.x &&
+        reachLeft < platform.x + platform.width &&
+        reachBottom > platform.y &&
+        reachTop < platform.y + enemyHeight;
+      if (!hit) continue;
+
+      const dx = platform.x + platform.width / 2 - feetX;
+      const dy = platform.y + enemyHeight / 2 - feetY;
+      const distance = dx * dx + dy * dy;
+
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestEnemy = platform;
+      }
+    }
+  }
+
+  if (closestEnemy) {
+    defeatEnemy(closestEnemy);
+    attackHasHit = true;           // this swing is used up, it can't hit anything else
+    velocityY = enemyBoostPower;   // orb-style boost
+    onGround = false;
+    refreshAbilities();            // dash, double jump and attack are ready again
+    spawnRingEffect();
+  }
+
+  if (attackElement) {
+    attackElement.style.transform = 'translate(' + reachLeft + 'px, ' + reachTop + 'px)';
+  }
+
+  attackFramesLeft--;
+  if (attackFramesLeft <= 0 && attackElement) {
+    attackElement.remove();
+    attackElement = null;
+  }
 }
 
 function updateAbilityIcon(ability){
@@ -395,67 +539,53 @@ function landOnBouncePlatform(platform){
 
 
 // ======================================================================
-//  PLATFORM TYPE: enemy  (TEMPLATE, fill in the 3 functions)
+//  PLATFORM TYPE: enemy
 //
-//  Right now an enemy platform behaves exactly like a normal platform.
-//  Useful variables:
-//    platform.x, platform.y, platform.width   position and size
-//    platform.element                         the picture on screen
-//    playerX, playerY, velocityY              the player
-//    gameOver()                               kills the player
-//  CSS to copy into platformercss.css:
-//    .platform.enemy { background-color: #7a1f1f; border-top-color: #ff4d4d; }
+//  A picture (no collision) that swaps slowly between Enemy1.png and
+//  Enemy2.png. Hit it with the attack to kill it: you get boosted
+//  upward and all your abilities come back.
 // ======================================================================
 function setupEnemyPlatform(platform){
-  platform.width = 100;
-  // Example:
-  // platform.enemyDirection = 1;
+  platform.isSolid = false;   // no collision: you fall through enemies, you can only hit them
+  // keep the enemy centered where the platform would have been
+  platform.x = clamp(platform.x + (platform.width - enemyWidth) / 2, 0, window.innerWidth - enemyWidth);
+  platform.width = enemyWidth;
+  platform.element.style.width = enemyWidth + 'px';
+  platform.element.style.height = enemyHeight + 'px';
+
+  const image = document.createElement('img');
+  image.className = 'enemy-image';
+  image.alt = 'Enemy';
+  image.draggable = false;
+  image.src = enemyFrames[0];
+  platform.element.appendChild(image);
+
+  platform.image = image;
+  platform.currentFrame = 0;
+  platform.defeated = false;
 }
 
 function updateEnemyPlatform(platform){
+  if (platform.defeated) return;
 
+  const frameIndex = Math.floor(frameCount / framesPerEnemyImage) % 2;
+  if (frameIndex !== platform.currentFrame) {
+    platform.currentFrame = frameIndex;
+    platform.image.src = enemyFrames[frameIndex];
+  }
 }
-
 
 function landOnEnemyPlatform(platform){
-  // Example:
-  // gameOver();
+  // never called: enemies have no collision, so you can't land on them
 }
 
-function addCrystal(centerX, y) {
-  const element = document.createElement('div');
-  element.className = 'crystal';
-  element.style.left = (centerX - 11) + 'px';
-  element.style.top = y + 'px';
-  worldElement.appendChild(element);
+function defeatEnemy(platform){
+  platform.defeated = true;
+  platform.isSolid = false;
+  platform.element.classList.add('defeated');
 
-  crystals.push({ x: centerX - 11, y: y, width: 30, height: 30, element: element });
-}
-
-function maybeAddCrystal(chance) {
-  if (Math.random() < chance) {
-    addCrystal(lastPlatformCenterX, highestPlatformY - 78);
-  }
-}
-
-function collectCrystals() {
-  for (let i = crystals.length - 1; i >= 0; i--) {
-    const crystal = crystals[i];
-
-    const touching =
-      playerX + playerWidth > crystal.x &&
-      playerX < crystal.x + crystal.width &&
-      playerY + playerHeight > crystal.y &&
-      playerY < crystal.y + crystal.height;
-
-    if (touching) {
-      dashAbility.readyTime = 0;
-      doubleJumpAbility.readyTime = 0;
-      crystal.element.remove();
-      crystals.splice(i, 1);
-      spawnRingEffect();
-    }
-  }
+  const element = platform.element;
+  setTimeout(() => element.remove(), 300);
 }
 
 function makeEasySection(platformCount) {
@@ -469,7 +599,6 @@ function makeEasySection(platformCount) {
 
     addPlatform(lastPlatformCenterX + randomBetween(-maxShift, maxShift), highestPlatformY, width, type);
   }
-  maybeAddCrystal(0.08);
 }
 
 function makeRestSection() {
@@ -477,7 +606,6 @@ function makeRestSection() {
     highestPlatformY -= randomBetween(70, 85);
     addPlatform(lastPlatformCenterX + randomBetween(-150, 150), highestPlatformY, 200);
   }
-  maybeAddCrystal(0.35);
 }
 
 function makeDashSection() {
@@ -509,7 +637,6 @@ function makeDashSection() {
   highestPlatformY -= randomBetween(20, 50);
   addPlatform(secondX + platformWidth / 2, highestPlatformY, platformWidth);
 
-  maybeAddCrystal(0.5);
   return true;
 }
 
@@ -520,7 +647,6 @@ function makeDoubleJumpSection() {
   highestPlatformY -= randomBetween(220, 250);
   addPlatform(lastPlatformCenterX + randomBetween(-90, 90), highestPlatformY, randomBetween(110, 140));
 
-  maybeAddCrystal(0.5);
   return true;
 }
 
@@ -531,7 +657,34 @@ function makeBounceSection() {
   highestPlatformY -= randomBetween(260, 300);
   addPlatform(lastPlatformCenterX + randomBetween(-120, 120), highestPlatformY, randomBetween(120, 160));
 
-  maybeAddCrystal(0.4);
+  return true;
+}
+
+// A row of enemies with NO platforms. Kill one to get boosted, drift sideways,
+// then kill the next one. Every kill refills your abilities, so you chain them.
+// The row climbs a little with each enemy, and the next section's first platform
+// is the landing spot after the last kill.
+function makeEnemyRowSection() {
+  const spacing = Math.min((window.innerWidth - enemyWidth - 80) / (enemyRowCount - 1), 150);
+  if (spacing < 110) return false;   // window too narrow for the row
+
+  const rowWidth = spacing * (enemyRowCount - 1);
+  const goRight = lastPlatformCenterX < window.innerWidth / 2;
+  const direction = goRight ? 1 : -1;
+
+  let firstX;
+  if (goRight) {
+    firstX = clamp(lastPlatformCenterX, enemyWidth / 2, window.innerWidth - enemyWidth / 2 - rowWidth);
+  } else {
+    firstX = clamp(lastPlatformCenterX, enemyWidth / 2 + rowWidth, window.innerWidth - enemyWidth / 2);
+  }
+
+  for (let i = 0; i < enemyRowCount; i++) {
+    if (i === 0) highestPlatformY -= randomBetween(70, 90);
+    else highestPlatformY -= randomBetween(55, 80);
+
+    addPlatform(firstX + direction * spacing * i, highestPlatformY, enemyWidth, 'enemy');
+  }
   return true;
 }
 
@@ -540,12 +693,14 @@ function makeNextSection() {
   sectionsSinceDash++;
   sectionsSinceDoubleJump++;
   sectionsSinceChallenge++;
+  sectionsSinceEnemyRow++;
 
   const challengeAllowed = sectionsBuilt > 2 && sectionsSinceChallenge >= 3;
   if (challengeAllowed && Math.random() < 0.6 + 0.3 * difficulty()) {
     const choices = ['bounce'];
     if (sectionsSinceDash >= 2) choices.push('dash', 'dash');
     if (sectionsSinceDoubleJump >= 4) choices.push('doubleJump');
+    if (sectionsSinceEnemyRow >= 5 && difficulty() > enemyRowMinLevel) choices.push('enemyRow', 'enemyRow');
 
     const choice = choices[Math.floor(Math.random() * choices.length)];
     let built = false;
@@ -553,11 +708,13 @@ function makeNextSection() {
     if (choice === 'bounce') built = makeBounceSection();
     if (choice === 'dash') built = makeDashSection();
     if (choice === 'doubleJump') built = makeDoubleJumpSection();
+    if (choice === 'enemyRow') built = makeEnemyRowSection();
 
     if (built) {
       sectionsSinceChallenge = 0;
       if (choice === 'dash') sectionsSinceDash = 0;
       if (choice === 'doubleJump') sectionsSinceDoubleJump = 0;
+      if (choice === 'enemyRow') sectionsSinceEnemyRow = 0;
       return;
     }
   }
@@ -586,12 +743,6 @@ function removeOldObjects() {
     }
   }
 
-  for (let i = crystals.length - 1; i >= 0; i--) {
-    if (crystals[i].y > deleteBelow) {
-      crystals[i].element.remove();
-      crystals.splice(i, 1);
-    }
-  }
 }
 
 function movePlayerSideways() {
@@ -666,6 +817,7 @@ function update() {
 
   tryDoubleJump(now);
   tryDash(now);
+  tryAttack(now);
   movePlayerSideways();
 
   frameCount++;
@@ -678,6 +830,8 @@ function update() {
   }
 
   if (pressedKeys['KeyA'] || pressedKeys['KeyD'] || pressedKeys['KeyW']) hasStarted = true;
+
+  updateAttack();
 
   const oldBottom = playerY + playerHeight;
   velocityY += gravity;
@@ -707,7 +861,6 @@ function update() {
   }
 
   updateLava();
-  collectCrystals();
 
   const currentHeight = Math.round((groundTop - playerHeight - playerY) / 10);
   if (currentHeight > bestHeight) bestHeight = currentHeight;
@@ -729,6 +882,7 @@ function draw() {
 
   updateAbilityIcon(dashAbility);
   updateAbilityIcon(doubleJumpAbility);
+  updateAbilityIcon(attackAbility);
 }
 
 function gameLoop() {
